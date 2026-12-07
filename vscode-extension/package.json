@@ -2,7 +2,7 @@
   "name": "kdef",
   "displayName": "kdef - Kubernetes Declarative Configuration",
   "description": "Syntax highlighting, snippets, and language support for .kdef files",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "publisher": "gsid",
   "author": {
     "name": "Guido Smit",
