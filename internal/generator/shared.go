@@ -1,6 +1,8 @@
 package generator
 
 import (
+	"strings"
+
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -96,16 +98,64 @@ func buildResources(r *types.ResourcesConfig) corev1.ResourceRequirements {
 	return res
 }
 
-// buildPodSecurityContext makes the pod-level security context: fs_group and
-// supplemental_groups. Nil when neither is set.
+// buildPodSecurityContext makes the pod-level security context: fs_group,
+// supplemental_groups and seccomp_profile. Nil when none is set.
 func buildPodSecurityContext(sc *types.SecurityContextConfig) *corev1.PodSecurityContext {
-	if sc == nil || (sc.FSGroup == nil && len(sc.SupplementalGroups) == 0) {
+	if sc == nil || (sc.FSGroup == nil && len(sc.SupplementalGroups) == 0 && sc.SeccompProfile == "") {
 		return nil
 	}
 	return &corev1.PodSecurityContext{
 		FSGroup:            sc.FSGroup,
 		SupplementalGroups: sc.SupplementalGroups,
+		SeccompProfile:     buildSeccompProfile(sc.SeccompProfile),
 	}
+}
+
+// buildSeccompProfile turns "RuntimeDefault", "Unconfined" or
+// "localhost/<path>" into a SeccompProfile. Nil for "".
+func buildSeccompProfile(p string) *corev1.SeccompProfile {
+	switch {
+	case p == "":
+		return nil
+	case strings.HasPrefix(p, "localhost/"):
+		path := strings.TrimPrefix(p, "localhost/")
+		return &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeLocalhost, LocalhostProfile: &path}
+	default:
+		return &corev1.SeccompProfile{Type: corev1.SeccompProfileType(p)}
+	}
+}
+
+// buildAffinity turns node_affinity blocks into a pod affinity: the required
+// ones together form one node selector term (all must match), each weighted
+// one is a preference of its own. Nil without any.
+func buildAffinity(nas []types.NodeAffinityConfig) *corev1.Affinity {
+	if len(nas) == 0 {
+		return nil
+	}
+	na := &corev1.NodeAffinity{}
+	var required []corev1.NodeSelectorRequirement
+	for _, a := range nas {
+		req := corev1.NodeSelectorRequirement{
+			Key:      a.Key,
+			Operator: corev1.NodeSelectorOperator(a.Operator),
+			Values:   a.Values,
+		}
+		if a.Weight == 0 {
+			required = append(required, req)
+			continue
+		}
+		na.PreferredDuringSchedulingIgnoredDuringExecution = append(na.PreferredDuringSchedulingIgnoredDuringExecution,
+			corev1.PreferredSchedulingTerm{
+				Weight:     a.Weight,
+				Preference: corev1.NodeSelectorTerm{MatchExpressions: []corev1.NodeSelectorRequirement{req}},
+			})
+	}
+	if len(required) > 0 {
+		na.RequiredDuringSchedulingIgnoredDuringExecution = &corev1.NodeSelector{
+			NodeSelectorTerms: []corev1.NodeSelectorTerm{{MatchExpressions: required}},
+		}
+	}
+	return &corev1.Affinity{NodeAffinity: na}
 }
 
 func buildVolumeMount(v types.VolumeConfig) corev1.VolumeMount {
@@ -195,6 +245,20 @@ func buildSecurityContext(sc *types.SecurityContextConfig) *corev1.SecurityConte
 	}
 	if sc.Privileged != nil {
 		ctx.Privileged = sc.Privileged
+	}
+	if sc.AllowPrivilegeEscalation != nil {
+		ctx.AllowPrivilegeEscalation = sc.AllowPrivilegeEscalation
+	}
+	ctx.SeccompProfile = buildSeccompProfile(sc.SeccompProfile)
+	if len(sc.AddCapabilities) > 0 || len(sc.DropCapabilities) > 0 {
+		caps := &corev1.Capabilities{}
+		for _, c := range sc.AddCapabilities {
+			caps.Add = append(caps.Add, corev1.Capability(c))
+		}
+		for _, c := range sc.DropCapabilities {
+			caps.Drop = append(caps.Drop, corev1.Capability(c))
+		}
+		ctx.Capabilities = caps
 	}
 	return ctx
 }

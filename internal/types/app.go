@@ -33,10 +33,10 @@ type AppConfig struct {
 }
 
 type AutoscaleConfig struct {
-	Min         int32
-	Max         int32
-	CPUPercent  *int32 // target CPU utilization percentage
-	MemPercent  *int32 // target memory utilization percentage
+	Min        int32
+	Max        int32
+	CPUPercent *int32 // target CPU utilization percentage
+	MemPercent *int32 // target memory utilization percentage
 }
 
 type PortConfig struct {
@@ -55,12 +55,12 @@ type PortConfig struct {
 }
 
 type IngressConfig struct {
-	Name        string            // K8s resource name (defaults to app name)
-	Namespace   string            // only set on top-level ingress blocks; nested blocks inherit the workload namespace
-	ServiceName string            // backend service name (defaults to app name)
-	Port        int32             // backend port number (defaults to first app port)
-	Host        string            // single host (shorthand)
-	Hosts       []string          // multiple hosts
+	Name        string   // K8s resource name (defaults to app name)
+	Namespace   string   // only set on top-level ingress blocks; nested blocks inherit the workload namespace
+	ServiceName string   // backend service name (defaults to app name)
+	Port        int32    // backend port number (defaults to first app port)
+	Host        string   // single host (shorthand)
+	Hosts       []string // multiple hosts
 	TLS         bool
 	TLSSecret   string            // existing TLS secret name; if set, no Certificate is generated
 	Issuer      string            // cert-manager ClusterIssuer name (default: "letsencrypt-production")
@@ -243,7 +243,24 @@ type SecurityContextConfig struct {
 	// SupplementalGroups are extra GIDs for every process in the pod, such as
 	// the host's render group for a GPU (pod-level).
 	SupplementalGroups []int64
-	Privileged         *bool // container-level only
+	// SeccompProfile is "RuntimeDefault", "Unconfined" or "localhost/<path>"
+	// (a profile on the node, relative to the kubelet's seccomp directory).
+	// Pod-level on a workload, container-level in a container.
+	SeccompProfile           string
+	Privileged               *bool    // container-level only
+	AllowPrivilegeEscalation *bool    // container-level only
+	AddCapabilities          []string // container-level only, e.g. ["NET_BIND_SERVICE"]
+	DropCapabilities         []string // container-level only, e.g. ["ALL"]
+}
+
+// NodeAffinityConfig is one node label expression. Without a weight it is
+// required: all required expressions of a pod must match (one node selector
+// term). With a weight (1-100) it is a preference of its own.
+type NodeAffinityConfig struct {
+	Key      string
+	Operator string // In, NotIn, Exists, DoesNotExist, Gt, Lt
+	Values   []string
+	Weight   int32 // 0 = required
 }
 
 // TolerationConfig matches Kubernetes Toleration semantics.

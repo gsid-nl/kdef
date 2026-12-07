@@ -47,6 +47,8 @@ func GenerateStatefulSet(sts types.StatefulSetConfig, ingressDefaults *types.Ing
 		SecurityContext:    sts.SecurityContext,
 		NodeSelector:       sts.NodeSelector,
 		Tolerations:        sts.Tolerations,
+		NodeAffinity:       sts.NodeAffinity,
+		AutomountSAToken:   sts.AutomountSAToken,
 		HostNetwork:        sts.HostNetwork,
 		HostPID:            sts.HostPID,
 		HostIPC:            sts.HostIPC,

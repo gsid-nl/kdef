@@ -37,6 +37,7 @@ func parseStatefulSetBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.Statef
 			{Type: "service"},
 			{Type: "ingress"},
 			{Type: "toleration"},
+			{Type: "node_affinity"},
 		},
 	}
 
@@ -136,7 +137,7 @@ func parseStatefulSetBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.Statef
 		}
 	}
 
-	diags = append(diags, parseHostPodAttrs(content, ctx, &sts.HostNetwork, &sts.HostPID, &sts.HostIPC, &sts.DNSPolicy)...)
+	diags = append(diags, parseHostPodAttrs(content, ctx, &sts.HostNetwork, &sts.HostPID, &sts.HostIPC, &sts.DNSPolicy, &sts.AutomountSAToken)...)
 
 	for _, b := range content.Blocks {
 		switch b.Type {
@@ -203,6 +204,12 @@ func parseStatefulSetBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.Statef
 			diags = append(diags, moreDiags...)
 			if !moreDiags.HasErrors() {
 				sts.Tolerations = append(sts.Tolerations, t)
+			}
+		case "node_affinity":
+			na, moreDiags := parseNodeAffinityBlock(b, ctx)
+			diags = append(diags, moreDiags...)
+			if !moreDiags.HasErrors() {
+				sts.NodeAffinity = append(sts.NodeAffinity, na)
 			}
 		}
 	}

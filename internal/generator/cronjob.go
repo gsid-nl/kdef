@@ -88,6 +88,8 @@ func GenerateCronJob(cj types.CronJobConfig) *batchv1.CronJob {
 	if tols := buildTolerations(cj.Tolerations); len(tols) > 0 {
 		spec.Tolerations = tols
 	}
+	spec.Affinity = buildAffinity(cj.NodeAffinity)
+	spec.AutomountServiceAccountToken = cj.AutomountSAToken
 	if cj.HostNetwork {
 		spec.HostNetwork = true
 	}

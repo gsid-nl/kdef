@@ -19,6 +19,8 @@ type StatefulSetConfig struct {
 	SecurityContext     *SecurityContextConfig
 	NodeSelector        map[string]string
 	Tolerations         []TolerationConfig
+	NodeAffinity        []NodeAffinityConfig
+	AutomountSAToken    *bool // automountServiceAccountToken; nil = Kubernetes default (true)
 	HostNetwork         bool
 	HostPID             bool
 	HostIPC             bool
@@ -31,8 +33,8 @@ type StatefulSetConfig struct {
 // VolumeClaimTemplate defines a PVC template for a StatefulSet.
 // Each pod gets its own PVC derived from this template.
 type VolumeClaimTemplate struct {
-	Name         string   // template name (referenced by container volume mounts)
-	MountPath    string   // mount path inside the container
+	Name         string // template name (referenced by container volume mounts)
+	MountPath    string // mount path inside the container
 	SubPath      string
 	ReadOnly     bool
 	StorageClass string

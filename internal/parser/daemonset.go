@@ -31,6 +31,7 @@ func parseDaemonSetBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.DaemonSe
 			{Type: "security_context"},
 			{Type: "service"},
 			{Type: "toleration"},
+			{Type: "node_affinity"},
 		},
 	}
 
@@ -114,7 +115,7 @@ func parseDaemonSetBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.DaemonSe
 		}
 	}
 
-	diags = append(diags, parseHostPodAttrs(content, ctx, &ds.HostNetwork, &ds.HostPID, &ds.HostIPC, &ds.DNSPolicy)...)
+	diags = append(diags, parseHostPodAttrs(content, ctx, &ds.HostNetwork, &ds.HostPID, &ds.HostIPC, &ds.DNSPolicy, &ds.AutomountSAToken)...)
 
 	for _, b := range content.Blocks {
 		switch b.Type {
@@ -153,6 +154,12 @@ func parseDaemonSetBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.DaemonSe
 			diags = append(diags, moreDiags...)
 			if !moreDiags.HasErrors() {
 				ds.Tolerations = append(ds.Tolerations, t)
+			}
+		case "node_affinity":
+			na, moreDiags := parseNodeAffinityBlock(b, ctx)
+			diags = append(diags, moreDiags...)
+			if !moreDiags.HasErrors() {
+				ds.NodeAffinity = append(ds.NodeAffinity, na)
 			}
 		}
 	}

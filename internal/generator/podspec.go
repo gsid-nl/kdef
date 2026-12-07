@@ -17,6 +17,8 @@ type PodTemplateInput struct {
 	SecurityContext    *types.SecurityContextConfig
 	NodeSelector       map[string]string
 	Tolerations        []types.TolerationConfig
+	NodeAffinity       []types.NodeAffinityConfig
+	AutomountSAToken   *bool
 	HostNetwork        bool
 	HostPID            bool
 	HostIPC            bool
@@ -106,6 +108,8 @@ func buildPodSpec(in PodTemplateInput, extraClaimNames map[string]bool) corev1.P
 	if tols := buildTolerations(in.Tolerations); len(tols) > 0 {
 		spec.Tolerations = tols
 	}
+	spec.Affinity = buildAffinity(in.NodeAffinity)
+	spec.AutomountServiceAccountToken = in.AutomountSAToken
 	if in.HostNetwork {
 		spec.HostNetwork = true
 	}

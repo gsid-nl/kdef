@@ -16,6 +16,8 @@ type DeploymentConfig struct {
 	SecurityContext    *SecurityContextConfig // pod-level
 	NodeSelector       map[string]string
 	Tolerations        []TolerationConfig
+	NodeAffinity       []NodeAffinityConfig
+	AutomountSAToken   *bool // automountServiceAccountToken; nil = Kubernetes default (true)
 	HostNetwork        bool
 	HostPID            bool
 	HostIPC            bool

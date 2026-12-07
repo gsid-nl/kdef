@@ -235,7 +235,9 @@ func renderCronJobBlock(cj batchv1.CronJob) string {
 	writeSecurityContext(&b, container.SecurityContext, podSpec.SecurityContext)
 
 	writeHostPodFlags(&b, podSpec)
+	writeAutomountSAToken(&b, podSpec)
 	writeTolerations(&b, podSpec.Tolerations)
+	writeNodeAffinity(&b, podSpec.Affinity)
 
 	b.WriteString("}\n")
 	return b.String()
@@ -396,10 +398,10 @@ func writeDevices(b *strings.Builder, limits corev1.ResourceList, indent string)
 	b.WriteString(fmt.Sprintf("%s}\n", indent))
 }
 
-// writePodSecurityContext renders the pod-level security context: fs_group
-// and supplemental_groups.
+// writePodSecurityContext renders the pod-level security context: fs_group,
+// supplemental_groups and seccomp_profile.
 func writePodSecurityContext(b *strings.Builder, sc *corev1.PodSecurityContext) {
-	if sc == nil || (sc.FSGroup == nil && len(sc.SupplementalGroups) == 0) {
+	if sc == nil || (sc.FSGroup == nil && len(sc.SupplementalGroups) == 0 && seccompProfileString(sc.SeccompProfile) == "") {
 		return
 	}
 	b.WriteString("\n  security_context {\n")
@@ -413,7 +415,82 @@ func writePodSecurityContext(b *strings.Builder, sc *corev1.PodSecurityContext) 
 		}
 		b.WriteString(fmt.Sprintf("    supplemental_groups = [%s]\n", strings.Join(groups, ", ")))
 	}
+	if p := seccompProfileString(sc.SeccompProfile); p != "" {
+		b.WriteString(fmt.Sprintf("    seccomp_profile = %q\n", p))
+	}
 	b.WriteString("  }\n")
+}
+
+// seccompProfileString is the kdef form of a seccomp profile:
+// "RuntimeDefault", "Unconfined" or "localhost/<path>". "" for none.
+func seccompProfileString(p *corev1.SeccompProfile) string {
+	if p == nil {
+		return ""
+	}
+	if p.Type == corev1.SeccompProfileTypeLocalhost {
+		if p.LocalhostProfile == nil {
+			return ""
+		}
+		return "localhost/" + *p.LocalhostProfile
+	}
+	return string(p.Type)
+}
+
+// writeAutomountSAToken emits automount_service_account_token when the pod
+// spec sets it.
+func writeAutomountSAToken(b *strings.Builder, spec corev1.PodSpec) {
+	if spec.AutomountServiceAccountToken != nil {
+		b.WriteString(fmt.Sprintf("  automount_service_account_token = %t\n", *spec.AutomountServiceAccountToken))
+	}
+}
+
+// writeNodeAffinity renders node affinity as node_affinity blocks: the
+// expressions of a single required term, and preferences of one expression
+// each. Anything kdef cannot express is left as a comment.
+func writeNodeAffinity(b *strings.Builder, aff *corev1.Affinity) {
+	if aff == nil {
+		return
+	}
+	if aff.PodAffinity != nil || aff.PodAntiAffinity != nil {
+		b.WriteString("\n  # pod affinity / anti-affinity is not imported: add it in raw\n")
+	}
+	na := aff.NodeAffinity
+	if na == nil {
+		return
+	}
+	write := func(r corev1.NodeSelectorRequirement, weight int32) {
+		b.WriteString("\n  node_affinity {\n")
+		b.WriteString(fmt.Sprintf("    key      = %q\n", r.Key))
+		b.WriteString(fmt.Sprintf("    operator = %q\n", string(r.Operator)))
+		if len(r.Values) > 0 {
+			vals := make([]string, len(r.Values))
+			for i, v := range r.Values {
+				vals[i] = fmt.Sprintf("%q", v)
+			}
+			b.WriteString(fmt.Sprintf("    values   = [%s]\n", strings.Join(vals, ", ")))
+		}
+		if weight > 0 {
+			b.WriteString(fmt.Sprintf("    weight   = %d\n", weight))
+		}
+		b.WriteString("  }\n")
+	}
+	if req := na.RequiredDuringSchedulingIgnoredDuringExecution; req != nil {
+		terms := req.NodeSelectorTerms
+		if len(terms) == 1 && len(terms[0].MatchFields) == 0 {
+			for _, r := range terms[0].MatchExpressions {
+				write(r, 0)
+			}
+		} else if len(terms) > 0 {
+			b.WriteString("\n  # required node affinity with several terms or match fields is not imported: add it in raw\n")
+		}
+	}
+	for _, p := range na.PreferredDuringSchedulingIgnoredDuringExecution {
+		if len(p.Preference.MatchExpressions) == 1 && len(p.Preference.MatchFields) == 0 {
+			write(p.Preference.MatchExpressions[0], p.Weight)
+		} else {
+			b.WriteString(fmt.Sprintf("\n  # a preferred node affinity (weight %d) with several expressions is not imported: add it in raw\n", p.Weight))
+		}
+	}
 }
 
 func writeEnv(b *strings.Builder, c corev1.Container, indent ...string) {
@@ -709,6 +786,39 @@ func writeSecurityContext(b *strings.Builder, containerSC *corev1.SecurityContex
 			sc.WriteString(fmt.Sprintf("%sprivileged      = true\n", inner))
 			hasContent = true
 		}
+		if containerSC.AllowPrivilegeEscalation != nil {
+			sc.WriteString(fmt.Sprintf("%sallow_privilege_escalation = %t\n", inner, *containerSC.AllowPrivilegeEscalation))
+			hasContent = true
+		}
+		if caps := containerSC.Capabilities; caps != nil {
+			for _, c := range []struct {
+				name string
+				list []corev1.Capability
+			}{{"add_capabilities", caps.Add}, {"drop_capabilities", caps.Drop}} {
+				if len(c.list) == 0 {
+					continue
+				}
+				names := make([]string, len(c.list))
+				for i, n := range c.list {
+					names[i] = fmt.Sprintf("%q", string(n))
+				}
+				sc.WriteString(fmt.Sprintf("%s%s = [%s]\n", inner, c.name, strings.Join(names, ", ")))
+				hasContent = true
+			}
+		}
+	}
+	// One seccomp_profile: the container's, or else the pod's (a cronjob has a
+	// single security_context for both).
+	seccomp := ""
+	if containerSC != nil {
+		seccomp = seccompProfileString(containerSC.SeccompProfile)
+	}
+	if seccomp == "" && podSC != nil {
+		seccomp = seccompProfileString(podSC.SeccompProfile)
+	}
+	if seccomp != "" {
+		sc.WriteString(fmt.Sprintf("%sseccomp_profile = %q\n", inner, seccomp))
+		hasContent = true
 	}
 	if podSC != nil && podSC.FSGroup != nil {
 		sc.WriteString(fmt.Sprintf("%sfs_group        = %d\n", inner, *podSC.FSGroup))

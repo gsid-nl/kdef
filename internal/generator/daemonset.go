@@ -39,6 +39,8 @@ func GenerateDaemonSet(ds types.DaemonSetConfig) []Manifest {
 		SecurityContext:    ds.SecurityContext,
 		NodeSelector:       ds.NodeSelector,
 		Tolerations:        ds.Tolerations,
+		NodeAffinity:       ds.NodeAffinity,
+		AutomountSAToken:   ds.AutomountSAToken,
 		HostNetwork:        ds.HostNetwork,
 		HostPID:            ds.HostPID,
 		HostIPC:            ds.HostIPC,

@@ -590,6 +590,16 @@ func parseDevices(attr *hcl.Attribute, ctx *hcl.EvalContext) (map[string]int64, 
 	return devices, diags
 }
 
+// validSeccompProfile accepts the seccomp profile types Kubernetes knows:
+// RuntimeDefault, Unconfined, or localhost/<path> for a profile on the node.
+func validSeccompProfile(p string) bool {
+	switch p {
+	case "RuntimeDefault", "Unconfined":
+		return true
+	}
+	return strings.HasPrefix(p, "localhost/") && len(p) > len("localhost/")
+}
+
 // parseResourceRange splits "200m..1000m" into request and limit.
 // If no ".." is present, uses the value for both.
 func parseResourceRange(s string) (request, limit string) {
@@ -857,7 +867,11 @@ func parseSecurityContextBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.Se
 			{Name: "read_only_root"},
 			{Name: "fs_group"},
 			{Name: "supplemental_groups"},
+			{Name: "seccomp_profile"},
 			{Name: "privileged"},
+			{Name: "allow_privilege_escalation"},
+			{Name: "add_capabilities"},
+			{Name: "drop_capabilities"},
 		},
 	}
 
@@ -872,6 +886,49 @@ func parseSecurityContextBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.Se
 		if !moreDiags.HasErrors() {
 			b := val.True()
 			sc.Privileged = &b
+		}
+	}
+
+	if attr, ok := content.Attributes["allow_privilege_escalation"]; ok {
+		val, moreDiags := attr.Expr.Value(ctx)
+		diags = append(diags, moreDiags...)
+		if !moreDiags.HasErrors() {
+			b := val.True()
+			sc.AllowPrivilegeEscalation = &b
+		}
+	}
+
+	if attr, ok := content.Attributes["seccomp_profile"]; ok {
+		val, moreDiags := attr.Expr.Value(ctx)
+		diags = append(diags, moreDiags...)
+		if !moreDiags.HasErrors() {
+			profile := ""
+			if val.Type() == cty.String && !val.IsNull() {
+				profile = val.AsString()
+			}
+			if !validSeccompProfile(profile) {
+				diags = append(diags, &hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  "invalid seccomp_profile",
+					Detail:   `seccomp_profile must be "RuntimeDefault", "Unconfined" or "localhost/<path>" (a profile in the kubelet's seccomp directory)`,
+					Subject:  attr.Expr.Range().Ptr(),
+				})
+			} else {
+				sc.SeccompProfile = profile
+			}
+		}
+	}
+
+	for name, dest := range map[string]*[]string{
+		"add_capabilities":  &sc.AddCapabilities,
+		"drop_capabilities": &sc.DropCapabilities,
+	} {
+		if attr, ok := content.Attributes[name]; ok {
+			caps, moreDiags := parseStringListAttr(attr, ctx, name)
+			diags = append(diags, moreDiags...)
+			if !moreDiags.HasErrors() {
+				*dest = caps
+			}
 		}
 	}
 

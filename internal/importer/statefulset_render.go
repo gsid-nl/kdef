@@ -106,7 +106,9 @@ func renderStatefulSetBlock(group AppGroup) string {
 
 	writeNodeSelector(&b, podSpec.NodeSelector)
 	writeHostPodFlags(&b, podSpec)
+	writeAutomountSAToken(&b, podSpec)
 	writeTolerations(&b, podSpec.Tolerations)
+	writeNodeAffinity(&b, podSpec.Affinity)
 
 	if group.Service != nil {
 		renderServiceBlock(&b, group.Service, group.Name)

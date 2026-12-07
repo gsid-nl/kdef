@@ -116,6 +116,8 @@ func GenerateDeploymentV2(dep types.DeploymentConfig, ingressDefaults *types.Ing
 	if tols := buildTolerations(dep.Tolerations); len(tols) > 0 {
 		spec.Tolerations = tols
 	}
+	spec.Affinity = buildAffinity(dep.NodeAffinity)
+	spec.AutomountServiceAccountToken = dep.AutomountSAToken
 	if dep.HostNetwork {
 		spec.HostNetwork = true
 	}

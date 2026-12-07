@@ -19,6 +19,8 @@ type CronJobConfig struct {
 	SecurityContext    *SecurityContextConfig
 	NodeSelector       map[string]string
 	Tolerations        []TolerationConfig
+	NodeAffinity       []NodeAffinityConfig
+	AutomountSAToken   *bool // automountServiceAccountToken; nil = Kubernetes default (true)
 	HostNetwork        bool
 	HostPID            bool
 	HostIPC            bool

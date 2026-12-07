@@ -299,6 +299,10 @@ deployment "web" {
       run_as_group    = 1000
       run_as_non_root = true
       read_only_root  = true
+      allow_privilege_escalation = false
+      drop_capabilities          = ["ALL"]
+      # add_capabilities         = ["NET_BIND_SERVICE"]
+      # seccomp_profile          = "RuntimeDefault"   # also possible per container
     }
   }
 
@@ -346,7 +350,10 @@ deployment "web" {
   security_context {
     fs_group            = 1000
     supplemental_groups = [992]   # optional: extra GIDs, e.g. the host's render group
+    seccomp_profile     = "RuntimeDefault"   # optional: RuntimeDefault, Unconfined or localhost/<path>
   }
+
+  automount_service_account_token = false   # optional: no service account token in the pod
 
   # --- Service ---
 
@@ -986,6 +993,79 @@ daemonset "gpu-driver" {
     image = "nvidia/driver:550"
     security_context {
       privileged = true
+    }
+  }
+}
+```
+
+### `node_affinity`: schedule by node label expressions
+
+`node_selector` only matches labels that equal a value. A `node_affinity` block takes one
+label expression with any operator Kubernetes knows, so it can also keep pods off nodes that
+have a label. Every workload type accepts zero or more of them.
+
+- `key` (required): the node label.
+- `operator` (required): `In`, `NotIn`, `Exists`, `DoesNotExist`, `Gt` or `Lt`.
+- `values`: a list of strings. `In` and `NotIn` need at least one, `Gt` and `Lt` exactly one
+  whole number, `Exists` and `DoesNotExist` none.
+- `weight`: 1 to 100. Without it the expression is required; with it, a preference.
+
+All required blocks of a workload must match together: they become the expressions of one
+node selector term. Each weighted block becomes a preference of its own. For several terms
+that are tried in turn (OR), or match fields, use `raw`.
+
+```hcl
+deployment "api" {
+  # Not on the storage nodes.
+  node_affinity {
+    key      = "gsid.nl/storage"
+    operator = "DoesNotExist"
+  }
+
+  # Rather on the fast nodes.
+  node_affinity {
+    key      = "gsid.nl/tier"
+    operator = "In"
+    values   = ["fast"]
+    weight   = 50
+  }
+
+  container "api" {
+    image = "my-registry/api:1.0"
+  }
+}
+```
+
+## Pod hardening: seccomp, capabilities, service account token
+
+- `automount_service_account_token = false` (workload level, every workload type): no token of
+  the service account in the pod, for apps that never talk to the Kubernetes API.
+- `seccomp_profile` in `security_context`: `"RuntimeDefault"`, `"Unconfined"`, or
+  `"localhost/<path>"` for a profile in the kubelet's seccomp directory. In the workload's
+  `security_context` it applies to the whole pod; in a container's, to that container only.
+- `allow_privilege_escalation`, `add_capabilities` and `drop_capabilities` in a container's
+  (or init container's) `security_context`. Capability names go without the
+  `CAP_` prefix, such as `"ALL"` or `"NET_BIND_SERVICE"`.
+
+A `cronjob` has a single container, so its one `security_context` belongs to that container,
+`seccomp_profile` included.
+
+```hcl
+deployment "app" {
+  automount_service_account_token = false
+
+  security_context {
+    seccomp_profile = "RuntimeDefault"
+  }
+
+  container "app" {
+    image = "my-registry/app:1.0"
+
+    security_context {
+      run_as_non_root            = true
+      read_only_root             = true
+      allow_privilege_escalation = false
+      drop_capabilities          = ["ALL"]
     }
   }
 }

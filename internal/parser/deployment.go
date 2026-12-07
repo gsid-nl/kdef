@@ -40,6 +40,7 @@ func parseDeploymentBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.Deploym
 			{Type: "autoscale"},
 			{Type: "rollout"},
 			{Type: "toleration"},
+			{Type: "node_affinity"},
 		},
 	}
 
@@ -131,7 +132,7 @@ func parseDeploymentBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.Deploym
 		}
 	}
 
-	diags = append(diags, parseHostPodAttrs(content, ctx, &dep.HostNetwork, &dep.HostPID, &dep.HostIPC, &dep.DNSPolicy)...)
+	diags = append(diags, parseHostPodAttrs(content, ctx, &dep.HostNetwork, &dep.HostPID, &dep.HostIPC, &dep.DNSPolicy, &dep.AutomountSAToken)...)
 
 	// Process blocks
 	for _, b := range content.Blocks {
@@ -205,6 +206,12 @@ func parseDeploymentBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.Deploym
 			diags = append(diags, moreDiags...)
 			if !moreDiags.HasErrors() {
 				dep.Tolerations = append(dep.Tolerations, t)
+			}
+		case "node_affinity":
+			na, moreDiags := parseNodeAffinityBlock(b, ctx)
+			diags = append(diags, moreDiags...)
+			if !moreDiags.HasErrors() {
+				dep.NodeAffinity = append(dep.NodeAffinity, na)
 			}
 		}
 	}

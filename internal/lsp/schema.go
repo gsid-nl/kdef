@@ -67,6 +67,7 @@ var deploymentSchema = BlockSchema{
 		{Name: "host_pid", Doc: "Share the host PID namespace (bool)"},
 		{Name: "host_ipc", Doc: "Share the host IPC namespace (bool)"},
 		{Name: "dns_policy", Doc: "DNS policy: ClusterFirst (default), ClusterFirstWithHostNet, Default, None"},
+		{Name: "automount_service_account_token", Doc: "Mount the service account token in the pod (bool; K8s default true)"},
 		{Name: "raw", Doc: "Raw YAML to deep-merge into the manifest"},
 	},
 	SubBlocks: []BlockSchema{
@@ -80,6 +81,7 @@ var deploymentSchema = BlockSchema{
 		ingressSchema,
 		autoscaleSchema,
 		tolerationSchema,
+		nodeAffinitySchema,
 	},
 }
 
@@ -98,6 +100,7 @@ var daemonsetSchema = BlockSchema{
 		{Name: "host_pid", Doc: "Share the host PID namespace (bool)"},
 		{Name: "host_ipc", Doc: "Share the host IPC namespace (bool)"},
 		{Name: "dns_policy", Doc: "DNS policy: ClusterFirst (default), ClusterFirstWithHostNet, Default, None"},
+		{Name: "automount_service_account_token", Doc: "Mount the service account token in the pod (bool; K8s default true)"},
 		{Name: "raw", Doc: "Raw YAML to deep-merge into the manifest"},
 	},
 	SubBlocks: []BlockSchema{
@@ -107,6 +110,7 @@ var daemonsetSchema = BlockSchema{
 		securityContextSchema,
 		serviceSchema,
 		tolerationSchema,
+		nodeAffinitySchema,
 	},
 }
 
@@ -127,6 +131,7 @@ var statefulsetSchema = BlockSchema{
 		{Name: "host_pid", Doc: "Share the host PID namespace (bool)"},
 		{Name: "host_ipc", Doc: "Share the host IPC namespace (bool)"},
 		{Name: "dns_policy", Doc: "DNS policy: ClusterFirst (default), ClusterFirstWithHostNet, Default, None"},
+		{Name: "automount_service_account_token", Doc: "Mount the service account token in the pod (bool; K8s default true)"},
 		{Name: "raw", Doc: "Raw YAML to deep-merge into the manifest"},
 	},
 	SubBlocks: []BlockSchema{
@@ -139,6 +144,7 @@ var statefulsetSchema = BlockSchema{
 		serviceSchema,
 		ingressSchema,
 		tolerationSchema,
+		nodeAffinitySchema,
 	},
 }
 
@@ -151,6 +157,17 @@ var tolerationSchema = BlockSchema{
 		{Name: "value", Doc: "Taint value (for Equal operator)"},
 		{Name: "effect", Doc: `"NoSchedule", "PreferNoSchedule", "NoExecute"`},
 		{Name: "toleration_seconds", Doc: "How long to tolerate NoExecute (seconds)"},
+	},
+}
+
+var nodeAffinitySchema = BlockSchema{
+	Type: "node_affinity",
+	Doc:  "Node label expression for scheduling: required unless it has a weight",
+	Attributes: []AttrSchema{
+		{Name: "key", Doc: "Node label key", Required: true},
+		{Name: "operator", Doc: `"In", "NotIn", "Exists", "DoesNotExist", "Gt", "Lt"`, Required: true},
+		{Name: "values", Doc: "Label values (list; In/NotIn: one or more, Gt/Lt: one whole number, Exists/DoesNotExist: none)"},
+		{Name: "weight", Doc: "1-100: a preference instead of a requirement"},
 	},
 }
 
@@ -487,7 +504,11 @@ var securityContextSchema = BlockSchema{
 		{Name: "read_only_root", Doc: "Read-only root filesystem (bool)"},
 		{Name: "fs_group", Doc: "Filesystem group ID (pod-level)"},
 		{Name: "supplemental_groups", Doc: "Extra group IDs for all processes, e.g. [992] for a host's render group (pod-level)"},
+		{Name: "seccomp_profile", Doc: `"RuntimeDefault", "Unconfined" or "localhost/<path>" (pod-level on a workload, container-level in a container)`},
 		{Name: "privileged", Doc: "Run container in privileged mode (bool, container-level)"},
+		{Name: "allow_privilege_escalation", Doc: "Allow gaining more privileges than the parent process (bool, container-level)"},
+		{Name: "add_capabilities", Doc: `Linux capabilities to add, e.g. ["NET_BIND_SERVICE"] (container-level)`},
+		{Name: "drop_capabilities", Doc: `Linux capabilities to drop, e.g. ["ALL"] (container-level)`},
 	},
 }
 
@@ -593,6 +614,7 @@ var cronjobSchema = BlockSchema{
 		{Name: "host_pid", Doc: "Share the host PID namespace (bool)"},
 		{Name: "host_ipc", Doc: "Share the host IPC namespace (bool)"},
 		{Name: "dns_policy", Doc: "DNS policy: ClusterFirst (default), ClusterFirstWithHostNet, Default, None"},
+		{Name: "automount_service_account_token", Doc: "Mount the service account token in the pod (bool; K8s default true)"},
 		{Name: "concurrency", Doc: "Concurrency policy: Allow, Forbid, Replace"},
 		{Name: "deadline", Doc: "Starting deadline (e.g. \"4m\")"},
 		{Name: "restart", Doc: "Restart policy: OnFailure, Never"},
@@ -607,6 +629,7 @@ var cronjobSchema = BlockSchema{
 		volumeSchema,
 		securityContextSchema,
 		tolerationSchema,
+		nodeAffinitySchema,
 	},
 }
 

@@ -78,7 +78,9 @@ func renderDeploymentBlock(group AppGroup) string {
 
 	writeNodeSelector(&b, podSpec.NodeSelector)
 	writeHostPodFlags(&b, podSpec)
+	writeAutomountSAToken(&b, podSpec)
 	writeTolerations(&b, podSpec.Tolerations)
+	writeNodeAffinity(&b, podSpec.Affinity)
 
 	// Service
 	if group.Service != nil {

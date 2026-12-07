@@ -40,6 +40,7 @@ func parseCronJobBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.CronJobCon
 			{Type: "volume", LabelNames: []string{"name"}},
 			{Type: "security_context"},
 			{Type: "toleration"},
+			{Type: "node_affinity"},
 		},
 	}
 
@@ -145,7 +146,7 @@ func parseCronJobBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.CronJobCon
 		}
 	}
 
-	diags = append(diags, parseHostPodAttrs(content, ctx, &cj.HostNetwork, &cj.HostPID, &cj.HostIPC, &cj.DNSPolicy)...)
+	diags = append(diags, parseHostPodAttrs(content, ctx, &cj.HostNetwork, &cj.HostPID, &cj.HostIPC, &cj.DNSPolicy, &cj.AutomountSAToken)...)
 
 	// ImagePullSecrets (list of strings)
 	if attr, ok := content.Attributes["image_pull_secrets"]; ok {
@@ -197,6 +198,12 @@ func parseCronJobBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.CronJobCon
 			diags = append(diags, moreDiags...)
 			if !moreDiags.HasErrors() {
 				cj.Tolerations = append(cj.Tolerations, t)
+			}
+		case "node_affinity":
+			na, moreDiags := parseNodeAffinityBlock(b, ctx)
+			diags = append(diags, moreDiags...)
+			if !moreDiags.HasErrors() {
+				cj.NodeAffinity = append(cj.NodeAffinity, na)
 			}
 		}
 	}
