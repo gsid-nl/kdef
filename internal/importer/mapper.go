@@ -571,9 +571,24 @@ func writeIngress(b *strings.Builder, ing *networkingv1.Ingress, group AppGroup)
 		b.WriteString(fmt.Sprintf("    name = %q\n", ing.Name))
 	}
 
-	// Capture backend service name if different from app name
+	// The backend of "/" (else of the first path) is the block's own; every
+	// other path of the first rule becomes a path block.
+	var extraPaths []networkingv1.HTTPIngressPath
 	if len(ing.Spec.Rules) > 0 && ing.Spec.Rules[0].HTTP != nil && len(ing.Spec.Rules[0].HTTP.Paths) > 0 {
-		backend := ing.Spec.Rules[0].HTTP.Paths[0].Backend
+		paths := ing.Spec.Rules[0].HTTP.Paths
+		root := 0
+		for i, p := range paths {
+			if p.Path == "/" || p.Path == "" {
+				root = i
+				break
+			}
+		}
+		for i, p := range paths {
+			if i != root {
+				extraPaths = append(extraPaths, p)
+			}
+		}
+		backend := paths[root].Backend
 		if backend.Service != nil && backend.Service.Name != appName {
 			b.WriteString(fmt.Sprintf("    service_name = %q\n", backend.Service.Name))
 		}
@@ -620,7 +635,26 @@ func writeIngress(b *strings.Builder, ing *networkingv1.Ingress, group AppGroup)
 		b.WriteString("    }\n")
 	}
 
+	writeIngressPaths(b, extraPaths)
+
 	b.WriteString("  }\n")
+}
+
+// writeIngressPaths renders the paths besides "/" as path blocks, each with
+// its own backend spelled out.
+func writeIngressPaths(b *strings.Builder, paths []networkingv1.HTTPIngressPath) {
+	for _, p := range paths {
+		if p.Backend.Service == nil || !strings.HasPrefix(p.Path, "/") {
+			b.WriteString(fmt.Sprintf("\n    # path %q has a backend kdef cannot express: add it in raw\n", p.Path))
+			continue
+		}
+		b.WriteString(fmt.Sprintf("\n    path %q {\n", p.Path))
+		b.WriteString(fmt.Sprintf("      service_name = %q\n", p.Backend.Service.Name))
+		if p.Backend.Service.Port.Number > 0 {
+			b.WriteString(fmt.Sprintf("      port         = %d\n", p.Backend.Service.Port.Number))
+		}
+		b.WriteString("    }\n")
+	}
 }
 
 // writeGroupedAnnotations groups annotations by their prefix (everything before the last /).

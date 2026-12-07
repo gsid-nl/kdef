@@ -327,6 +327,9 @@ func parseIngressBody(block *hcl.Block, ctx *hcl.EvalContext, standalone bool) (
 			{Name: "class"},
 			{Name: "annotations"},
 		},
+		Blocks: []hcl.BlockHeaderSchema{
+			{Type: "path", LabelNames: []string{"path"}},
+		},
 	}
 	if standalone {
 		schema.Attributes = append(schema.Attributes, hcl.AttributeSchema{Name: "namespace"})
@@ -469,7 +472,105 @@ func parseIngressBody(block *hcl.Block, ctx *hcl.EvalContext, standalone bool) (
 		}
 	}
 
+	seen := make(map[string]bool)
+	for _, b := range content.Blocks {
+		if b.Type != "path" {
+			continue
+		}
+		p, moreDiags := parseIngressPathBlock(b, ctx)
+		diags = append(diags, moreDiags...)
+		if moreDiags.HasErrors() {
+			continue
+		}
+		// Prefix matching ignores a trailing slash, so /api and /api/ are one path.
+		key := strings.TrimRight(p.Path, "/")
+		if seen[key] {
+			diags = append(diags, &hcl.Diagnostic{
+				Severity: hcl.DiagError,
+				Summary:  "Duplicate ingress path",
+				Detail:   fmt.Sprintf("path %q is already routed in this ingress block.", p.Path),
+				Subject:  b.LabelRanges[0].Ptr(),
+			})
+			continue
+		}
+		seen[key] = true
+		ingress.Paths = append(ingress.Paths, p)
+	}
+
 	return ingress, diags
+}
+
+// parseIngressPathBlock parses `path "/api" { service_name = "api"  port = 8080 }`.
+func parseIngressPathBlock(block *hcl.Block, ctx *hcl.EvalContext) (types.IngressPathConfig, hcl.Diagnostics) {
+	p := types.IngressPathConfig{Path: block.Labels[0]}
+
+	schema := &hcl.BodySchema{
+		Attributes: []hcl.AttributeSchema{
+			{Name: "service_name"},
+			{Name: "port"},
+		},
+	}
+	content, diags := block.Body.Content(schema)
+	if diags.HasErrors() {
+		return p, diags
+	}
+
+	invalid := func(detail string) {
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  "Invalid ingress path",
+			Detail:   detail,
+			Subject:  block.LabelRanges[0].Ptr(),
+		})
+	}
+	switch {
+	case !strings.HasPrefix(p.Path, "/"):
+		invalid(fmt.Sprintf("path %q must start with /.", p.Path))
+	case strings.TrimRight(p.Path, "/") == "":
+		invalid("path \"/\" goes to the ingress block's own service_name and port; a path block is for anything below it.")
+	case strings.ContainsAny(p.Path, " \t?#"):
+		invalid(fmt.Sprintf("path %q may not contain spaces, ? or #.", p.Path))
+	}
+
+	if attr, ok := content.Attributes["service_name"]; ok {
+		val, moreDiags := attr.Expr.Value(ctx)
+		diags = append(diags, moreDiags...)
+		if !moreDiags.HasErrors() {
+			if val.Type() != cty.String || val.IsNull() || val.AsString() == "" {
+				diags = append(diags, &hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  "Invalid ingress path",
+					Detail:   "service_name must be a non-empty string.",
+					Subject:  attr.Expr.Range().Ptr(),
+				})
+			} else {
+				p.ServiceName = val.AsString()
+			}
+		}
+	}
+
+	if attr, ok := content.Attributes["port"]; ok {
+		val, moreDiags := attr.Expr.Value(ctx)
+		diags = append(diags, moreDiags...)
+		if !moreDiags.HasErrors() {
+			n, acc := int64(0), big.Below
+			if val.Type() == cty.Number && !val.IsNull() {
+				n, acc = val.AsBigFloat().Int64()
+			}
+			if acc != big.Exact || n < 1 || n > 65535 {
+				diags = append(diags, &hcl.Diagnostic{
+					Severity: hcl.DiagError,
+					Summary:  "Invalid ingress path",
+					Detail:   "port must be a whole number from 1 to 65535.",
+					Subject:  attr.Expr.Range().Ptr(),
+				})
+			} else {
+				p.Port = int32(n)
+			}
+		}
+	}
+
+	return p, diags
 }
 
 // flattenAnnotations recursively flattens nested annotation maps.

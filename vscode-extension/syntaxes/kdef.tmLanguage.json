@@ -53,14 +53,14 @@
         },
         {
           "comment": "Nested block types",
-          "match": "^\\s*(container|init|service|ingress|scale|resources|env|env_from|volume|volume_claim|security_context|autoscale|ingress_defaults|service_account|override|use_vars|annotations|port|data|toleration|node_affinity|rule|role_ref|subject)\\b",
+          "match": "^\\s*(container|init|service|ingress|scale|resources|env|env_from|volume|volume_claim|security_context|autoscale|ingress_defaults|service_account|override|use_vars|annotations|port|data|toleration|node_affinity|path|rule|role_ref|subject)\\b",
           "captures": {
             "1": { "name": "keyword.other.block.kdef" }
           }
         },
         {
           "comment": "Block labels (quoted strings after block type)",
-          "match": "(?<=deployment|daemonset|statefulset|cronjob|configmap|ingress|secret|sealedsecret|persistentvolumeclaim|clusterrole|clusterrolebinding|crd|csidriver|column|container|init|volume|volume_claim|port|variable|for|override|service_account)\\s+(\"[^\"]*\")",
+          "match": "(?<=deployment|daemonset|statefulset|cronjob|configmap|ingress|secret|sealedsecret|persistentvolumeclaim|clusterrole|clusterrolebinding|crd|csidriver|column|container|init|volume|volume_claim|port|path|variable|for|override|service_account)\\s+(\"[^\"]*\")",
           "captures": {
             "1": { "name": "entity.name.type.kdef" }
           }

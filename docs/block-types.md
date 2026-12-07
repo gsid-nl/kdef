@@ -402,6 +402,13 @@ deployment "web" {
         "proxy-read-timeout" = "120"
       }
     }
+
+    # Optional: send a path prefix to another backend. service_name and port
+    # above stay the backend for "/". See "Ingress paths" below.
+    path "/api" {
+      service_name = "api-svc"
+      port         = 8080
+    }
   }
 
   # A second ingress on the same deployment — e.g. an apex → www redirect.
@@ -684,6 +691,39 @@ Rules specific to the standalone form:
 Combined with `for`, this is how a generated domain list becomes ingresses — see [conditionals-and-loops.md](conditionals-and-loops.md).
 
 `kdef import` still emits nested `ingress {}` blocks under the workload owning the matching Service; it does not produce standalone blocks.
+
+### Ingress paths: `path` blocks
+
+By default an ingress block routes everything (`/`) on its hosts to one backend. A `path`
+block, in a nested or a standalone ingress block, sends a path prefix somewhere else:
+
+```hcl
+ingress "app-example-com" {
+  service_name = "web-svc"        # backend for /
+  port         = 8080
+  host         = "app.example.com"
+  tls          = true
+
+  path "/api" {
+    service_name = "api-svc"
+    port         = 8080
+  }
+
+  path "/live" {
+    service_name = "live-svc"     # port: the block's own, 8080
+  }
+}
+```
+
+- The label is the path prefix. It must start with `/`, and `/` itself is not a path block:
+  that is what the ingress block's own `service_name` and `port` are for.
+- A path may appear only once per ingress block; `/api` and `/api/` count as the same path.
+- `service_name` and `port` are both optional and fall back to the ingress block's own backend.
+- Matching is by prefix on whole path segments: `/api` takes `/api` and `/api/x`, not `/apix`.
+- Output: every host gets one path per block plus `/`, longest path first. In gateway mode the
+  HTTPRoute gets one rule per path (a `PathPrefix` match) plus one for `/`.
+- `kdef import` turns the extra paths of an Ingress (from its first rule) back into `path`
+  blocks.
 
 ## `secret` — Kubernetes Secret
 

@@ -572,6 +572,17 @@ var ingressSchema = BlockSchema{
 		{Name: "class", Doc: "Ingress class name (defaults to \"nginx\")"},
 		{Name: "annotations", Doc: "Ingress annotations (map, supports nesting)"},
 	},
+	SubBlocks: []BlockSchema{ingressPathSchema},
+}
+
+var ingressPathSchema = BlockSchema{
+	Type:   "path",
+	Labels: 1,
+	Doc:    "Route a path prefix (the label, e.g. \"/api\") to another backend. The ingress block's own service_name and port stay the backend for /.",
+	Attributes: []AttrSchema{
+		{Name: "service_name", Doc: "Backend service for this path (defaults to the ingress block's)"},
+		{Name: "port", Doc: "Backend port for this path (defaults to the ingress block's)"},
+	},
 }
 
 // standaloneIngressSchema is the top-level form: `ingress "name" {}`. It shares
@@ -582,6 +593,7 @@ var standaloneIngressSchema = BlockSchema{
 	Labels:     1,
 	Doc:        "Standalone Kubernetes Ingress, not attached to a workload. The label is the resource name. `service_name` and `port` are required. Composes with `for` to generate one Ingress per entry in a values list.",
 	Attributes: ingressSchema.Attributes,
+	SubBlocks:  ingressSchema.SubBlocks,
 }
 
 var autoscaleSchema = BlockSchema{

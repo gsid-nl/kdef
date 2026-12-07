@@ -66,6 +66,18 @@ type IngressConfig struct {
 	Issuer      string            // cert-manager ClusterIssuer name (default: "letsencrypt-production")
 	Class       string            // ingressClassName (defaults to "nginx")
 	Annotations map[string]string // ingress annotations
+	// Paths route a path prefix to another backend; ServiceName and Port
+	// above stay the backend for "/".
+	Paths []IngressPathConfig
+}
+
+// IngressPathConfig is a `path "/api" {}` block in an ingress: requests whose
+// path starts with Path go to ServiceName:Port. Either may be left out, and
+// then falls back to the ingress block's own backend.
+type IngressPathConfig struct {
+	Path        string
+	ServiceName string
+	Port        int32
 }
 
 // AllHosts returns Host and Hosts merged, deduplicated, in declaration order.

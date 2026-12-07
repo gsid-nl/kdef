@@ -19,26 +19,12 @@ func GenerateHTTPRoute(app types.AppConfig) *gatewayv1.HTTPRoute {
 		return nil
 	}
 
-	// Backend service name — defaults to app name
-	svcName := app.Name
-	if app.Ingress.ServiceName != "" {
-		svcName = app.Ingress.ServiceName
-	}
-
-	// Backend port: explicit ingress port > first app port > 80
-	var backendPort int32 = 80
-	if app.Ingress.Port > 0 {
-		backendPort = app.Ingress.Port
-	} else if len(app.Ports) > 0 {
-		backendPort = app.Ports[0].Number
-	}
-
-	portNum := gatewayv1.PortNumber(backendPort)
 	pathMatchType := gatewayv1.PathMatchPathPrefix
-	pathValue := "/"
-
-	rules := []gatewayv1.HTTPRouteRule{
-		{
+	var rules []gatewayv1.HTTPRouteRule
+	for _, r := range ingressRoutes(app) {
+		pathValue := r.Path
+		portNum := gatewayv1.PortNumber(r.Port)
+		rules = append(rules, gatewayv1.HTTPRouteRule{
 			Matches: []gatewayv1.HTTPRouteMatch{
 				{
 					Path: &gatewayv1.HTTPPathMatch{
@@ -51,13 +37,13 @@ func GenerateHTTPRoute(app types.AppConfig) *gatewayv1.HTTPRoute {
 				{
 					BackendRef: gatewayv1.BackendRef{
 						BackendObjectReference: gatewayv1.BackendObjectReference{
-							Name: gatewayv1.ObjectName(svcName),
+							Name: gatewayv1.ObjectName(r.ServiceName),
 							Port: &portNum,
 						},
 					},
 				},
 			},
-		},
+		})
 	}
 
 	// parentRef — the Gateway this HTTPRoute attaches to
